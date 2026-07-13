@@ -1,3 +1,7 @@
+-- Bloqueia execuções duplas
+if _G.XAttackCarregado then return end
+_G.XAttackCarregado = true
+
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local RunService = game:GetService("RunService")
@@ -5,28 +9,18 @@ local UserInputService = game:GetService("UserInputService")
 local Debris = game:GetService("Debris")
 
 local player = Players.LocalPlayer
-local character = player.Character or player.CharacterAdded:Wait()
 local camera = workspace.CurrentCamera
-local humanoid = character:WaitForChild("Humanoid")
-local rootPart = character:WaitForChild("HumanoidRootPart")
-local hipHeightOriginal = humanoid.HipHeight
 
-local botaoAtacar -- Declarado no topo para evitar erro de escopo
+-- Variáveis que atualizam a cada respawn
+local character, humanoid, rootPart, hipHeightOriginal
+local maoDireita, maoEsquerda
+local ombroDir, ombroEsq, rootJoint
+local trailDir, ventoDir, trailEsq, ventoEsq
+local atacando = false
+local prontoParaAtacar = true
+local cooldown = 1.5
 
--- ==========================================
--- ESPERAR BONECO CARREGAR
--- ==========================================
-local function WaitForLimb(char, name1, name2)
-    local limb = char:FindFirstChild(name1) or char:FindFirstChild(name2)
-    while not limb do
-        task.wait(0.1)
-        limb = char:FindFirstChild(name1) or char:FindFirstChild(name2)
-    end
-    return limb
-end
-
-local maoDireita = WaitForLimb(character, "RightHand", "Right Arm")
-local maoEsquerda = WaitForLimb(character, "LeftHand", "Left Arm")
+local tentarAtacar = function() end
 
 -- ==========================================
 -- EFEITOS VISUAIS
@@ -152,150 +146,31 @@ end
 local corDir = Color3.fromRGB(0, 255, 150)
 local corEsq = Color3.fromRGB(0, 150, 255)
 
-local _, trailDir, ventoDir = criarEspada("EspadaDireita", maoDireita, CFrame.new(-0.7, 1.5, -1.5) * CFrame.fromEulerAnglesYXZ(math.rad(-28.5), math.rad(97), math.rad(-32.6)), corDir)
-local _, trailEsq, ventoEsq = criarEspada("EspadaEsquerda", maoEsquerda, CFrame.new(0.7, 1.5, -1.5) * CFrame.fromEulerAnglesXYZ(math.rad(6.3), math.rad(76.6), math.rad(-43.5)), corEsq)
-
 -- ==========================================
--- SISTEMA DE ANIMAÇÃO E COMBATE
--- ==========================================
-local ombroDir = character:FindFirstChild("RightShoulder", true)
-local ombroEsq = character:FindFirstChild("LeftShoulder", true)
-local rootJoint = character:FindFirstChild("RootJoint", true) or character:FindFirstChild("Root", true)
-
-local atacando = false
-local prontoParaAtacar = true
-local cooldown = 1.5
-
--- Sons
-local somSwoosh = Instance.new("Sound", character)
-somSwoosh.SoundId = "rbxassetid://611472288"
-somSwoosh.Volume = 1
-somSwoosh.PlaybackSpeed = 0.8
-
-local somCarga = Instance.new("Sound", character)
-somCarga.SoundId = "rbxassetid://9121043162"
-somCarga.Volume = 0.8
-
-local somImpacto = Instance.new("Sound", character)
-somImpacto.SoundId = "rbxassetid://9119101946"
-somImpacto.Volume = 2.5
-somImpacto.PlaybackSpeed = 0.9
-
-local function fazerAtaqueX()
-    if atacando or not prontoParaAtacar then return end
-    atacando = true
-    prontoParaAtacar = false
-    
-    if botaoAtacar then botaoAtacar.Text = "Carregando..." end
-
-    -- 1. CARGA
-    trailDir.Enabled = true
-    trailEsq.Enabled = true
-    ventoDir.Rate = 80
-    ventoEsq.Rate = 80
-    somCarga:Play()
-
-    local c0OriDir = ombroDir.C0
-    local c0OriEsq = ombroEsq.C0
-    local c0OriRoot = rootJoint and rootJoint.C0 or nil
-
-    local poseSubirDir = c0OriDir * CFrame.new(-0.5, 0.5, -0.5) * CFrame.Angles(math.rad(-120), math.rad(-30), math.rad(-45))
-    local poseSubirEsq = c0OriEsq * CFrame.new(0.5, 0.5, -0.5) * CFrame.Angles(math.rad(-120), math.rad(30), math.rad(45))
-
-    TweenService:Create(ombroDir, TweenInfo.new(0.25, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {C0 = poseSubirDir}):Play()
-    TweenService:Create(ombroEsq, TweenInfo.new(0.25, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {C0 = poseSubirEsq}):Play()
-    TweenService:Create(humanoid, TweenInfo.new(0.25), {HipHeight = hipHeightOriginal + 3}):Play()
-    
-    task.wait(0.25)
-
-    -- 2. IMPACTO E DASH
-    somSwoosh:Play()
-    TweenService:Create(humanoid, TweenInfo.new(0.1), {HipHeight = hipHeightOriginal}):Play()
-
-    local poseCortarDir = c0OriDir * CFrame.new(0.5, -0.5, -1) * CFrame.Angles(math.rad(60), math.rad(0), math.rad(90))
-    local poseCortarEsq = c0OriEsq * CFrame.new(-0.5, -0.5, -1) * CFrame.Angles(math.rad(60), math.rad(0), math.rad(-90))
-
-    TweenService:Create(ombroDir, TweenInfo.new(0.1, Enum.EasingStyle.Back, Enum.EasingDirection.In), {C0 = poseCortarDir}):Play()
-    TweenService:Create(ombroEsq, TweenInfo.new(0.1, Enum.EasingStyle.Back, Enum.EasingDirection.In), {C0 = poseCortarEsq}):Play()
-    
-    if c0OriRoot and rootJoint then
-        TweenService:Create(rootJoint, TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {C0 = c0OriRoot * CFrame.Angles(math.rad(20), 0, 0)}):Play()
-    end
-
-    -- Dash Físico (Travado no Eixo Y para não dar bug de chão)
-    local moveDir = rootPart.CFrame.LookVector
-    moveDir = Vector3.new(moveDir.X, 0, moveDir.Z).Unit
-    
-    local bv = Instance.new("BodyVelocity")
-    bv.MaxForce = Vector3.new(1e5, 0, 1e5)
-    bv.Velocity = moveDir * 80
-    bv.Parent = rootPart
-    Debris:AddItem(bv, 0.15)
-
-    -- EFEITOS
-    task.delay(0.05, function()
-        if not character or not character.Parent then return end
-        somImpacto:Play()
-        criarFlashTela()
-        criarCorteXGigante(rootPart.CFrame)
-        criarOndaDeChoque(rootPart.Position - Vector3.new(0, 2.8, 0), corDir)
-        criarOndaDeChoque(rootPart.Position - Vector3.new(0, 2.8, 0), corEsq)
-        
-        local fovOriginal = camera.FieldOfView
-        TweenService:Create(camera, TweenInfo.new(0.05), {FieldOfView = 100}):Play()
-        task.delay(0.1, function()
-            TweenService:Create(camera, TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {FieldOfView = fovOriginal}):Play()
-        end)
-        
-        -- Shake sem travar a câmera
-        task.spawn(function()
-            local tempoShake = 0.3
-            local inicioShake = os.clock()
-            while os.clock() - inicioShake < tempoShake do
-                local decorrido = os.clock() - inicioShake
-                local intensidade = (1 - decorrido/tempoShake) * 1.5
-                camera.CFrame = camera.CFrame * CFrame.Angles(math.rad(math.random(-20,20)*intensidade), math.rad(math.random(-20,20)*intensidade), math.rad(math.random(-5,5)*intensidade))
-                RunService.RenderStepped:Wait()
-            end
-        end)
-    end)
-
-    task.wait(0.15)
-
-    trailDir.Enabled = false
-    trailEsq.Enabled = false
-    ventoDir.Rate = 0
-    ventoEsq.Rate = 0
-
-    -- 3. RECUPERAÇÃO
-    if c0OriRoot and rootJoint then
-        TweenService:Create(rootJoint, TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {C0 = c0OriRoot}):Play()
-    end
-    TweenService:Create(ombroDir, TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {C0 = c0OriDir}):Play()
-    TweenService:Create(ombroEsq, TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {C0 = c0OriEsq}):Play()
-    
-    task.wait(0.5)
-    atacando = false
-    
-    task.wait(cooldown - 0.5)
-    prontoParaAtacar = true
-    if botaoAtacar then botaoAtacar.Text = "⚔️X" end
-end
-
--- ==========================================
--- SISTEMA DE UI E INPUT SEM TRAVAR CÂMERA
+-- UI E INPUT (Roda apenas uma vez)
 -- ==========================================
 local playerGui = player:WaitForChild("PlayerGui")
 local gui = playerGui:FindFirstChild("AvisoAtaqueGui")
+if gui then gui:Destroy() end
 
-if not gui then
-    gui = Instance.new("ScreenGui")
-    gui.Name = "AvisoAtaqueGui"
-    gui.ResetOnSpawn = false
-    gui.Parent = playerGui
-end
+gui = Instance.new("ScreenGui")
+gui.Name = "AvisoAtaqueGui"
+gui.ResetOnSpawn = false
+gui.Parent = playerGui
 
--- Aviso de Teclado (Aparece só pra PC)
+local botaoAtacar = Instance.new("TextButton")
+botaoAtacar.Size = UDim2.new(0, 80, 0, 80)
+botaoAtacar.Position = UDim2.new(1, -100, 1, -100)
+botaoAtacar.BackgroundColor3 = Color3.fromRGB(0, 150, 255)
+botaoAtacar.BackgroundTransparency = 0.2
+botaoAtacar.Text = "⚔️X"
+botaoAtacar.TextColor3 = Color3.fromRGB(255, 255, 255)
+botaoAtacar.Font = Enum.Font.GothamBlack
+botaoAtacar.TextScaled = true
+botaoAtacar.Parent = gui
+local cornerBtn = Instance.new("UICorner", botaoAtacar)
+cornerBtn.CornerRadius = UDim.new(1, 0)
+
 if not UserInputService.TouchEnabled then
     local label = Instance.new("TextLabel")
     label.Size = UDim2.new(0, 200, 0, 45)
@@ -311,44 +186,193 @@ if not UserInputService.TouchEnabled then
     corner.CornerRadius = UDim.new(0, 8)
 end
 
--- Botão Físico (Funciona em Mobile e PC)
-botaoAtacar = Instance.new("TextButton")
-botaoAtacar.Size = UDim2.new(0, 80, 0, 80)
-botaoAtacar.Position = UDim2.new(1, -100, 1, -100)
-botaoAtacar.BackgroundColor3 = Color3.fromRGB(0, 150, 255)
-botaoAtacar.BackgroundTransparency = 0.2
-botaoAtacar.Text = "⚔️X"
-botaoAtacar.TextColor3 = Color3.fromRGB(255, 255, 255)
-botaoAtacar.Font = Enum.Font.GothamBlack
-botaoAtacar.TextScaled = true
-botaoAtacar.Parent = gui
-local cornerBtn = Instance.new("UICorner", botaoAtacar)
-cornerBtn.CornerRadius = UDim.new(1, 0)
-
--- Eventos de Input (100% a prova de falhas)
--- 1. Clique no Botão (Mobile e PC)
 botaoAtacar.MouseButton1Down:Connect(function()
-    if prontoParaAtacar then
-        task.spawn(fazerAtaqueX)
-    end
+    tentarAtacar()
 end)
 
--- 2. Tecla F e Clique na Tela (PC)
 UserInputService.InputBegan:Connect(function(input, gameProcessed)
-    -- gameProcessed evita atacar se o cara tá digitando no chat ou mexendo no inventário
     if gameProcessed then return end 
-    
     if input.KeyCode == Enum.KeyCode.F or input.UserInputType == Enum.UserInputType.MouseButton1 then
-        if prontoParaAtacar then
-            task.spawn(fazerAtaqueX)
-        end
+        tentarAtacar()
     end
 end)
 
--- 3. Toque na tela fora do botão (Mobile)
 UserInputService.TouchTap:Connect(function(position, processed)
     if processed then return end
-    if prontoParaAtacar then
-        task.spawn(fazerAtaqueX)
+    tentarAtacar()
+end)
+
+-- ==========================================
+-- SISTEMA DE MONTAGEM DO BONECO (Roda no spawn e respawn)
+-- ==========================================
+local function montarPersonagem(char)
+    character = char
+    humanoid = character:WaitForChild("Humanoid")
+    rootPart = character:WaitForChild("HumanoidRootPart")
+    hipHeightOriginal = humanoid.HipHeight
+
+    local function WaitForLimb(name1, name2)
+        local limb = character:FindFirstChild(name1) or character:FindFirstChild(name2)
+        local timeout = 0
+        while not limb and timeout < 10 do
+            task.wait(0.1)
+            limb = character:FindFirstChild(name1) or character:FindFirstChild(name2)
+            timeout += 0.1
+        end
+        return limb
     end
+
+    maoDireita = WaitForLimb("RightHand", "Right Arm")
+    maoEsquerda = WaitForLimb("LeftHand", "Left Arm")
+
+    if not maoDireita or not maoEsquerda then return end
+
+    -- Limpa espadas antigas se existirem
+    local oldDir = character:FindFirstChild("EspadaDireita")
+    local oldEsq = character:FindFirstChild("EspadaEsquerda")
+    if oldDir then oldDir:Destroy() end
+    if oldEsq then oldEsq:Destroy() end
+
+    _, trailDir, ventoDir = criarEspada("EspadaDireita", maoDireita, CFrame.new(-0.7, 1.5, -1.5) * CFrame.fromEulerAnglesYXZ(math.rad(-28.5), math.rad(97), math.rad(-32.6)), corDir)
+    _, trailEsq, ventoEsq = criarEspada("EspadaEsquerda", maoEsquerda, CFrame.new(0.7, 1.5, -1.5) * CFrame.fromEulerAnglesXYZ(math.rad(6.3), math.rad(76.6), math.rad(-43.5)), corEsq)
+
+    ombroDir = character:FindFirstChild("RightShoulder", true)
+    ombroEsq = character:FindFirstChild("LeftShoulder", true)
+    rootJoint = character:FindFirstChild("RootJoint", true) or character:FindFirstChild("Root", true)
+
+    -- Sons
+    local somSwoosh = character:FindFirstChild("SomSwoosh") or Instance.new("Sound", character)
+    somSwoosh.Name = "SomSwoosh"
+    somSwoosh.SoundId = "rbxassetid://611472288"
+    somSwoosh.Volume = 1
+    somSwoosh.PlaybackSpeed = 0.8
+
+    local somCarga = character:FindFirstChild("SomCarga") or Instance.new("Sound", character)
+    somCarga.Name = "SomCarga"
+    somCarga.SoundId = "rbxassetid://9121043162"
+    somCarga.Volume = 0.8
+
+    local somImpacto = character:FindFirstChild("SomImpacto") or Instance.new("Sound", character)
+    somImpacto.Name = "SomImpacto"
+    somImpacto.SoundId = "rbxassetid://9119101946"
+    somImpacto.Volume = 2.5
+    somImpacto.PlaybackSpeed = 0.9
+
+    atacando = false
+    prontoParaAtacar = true
+    if botaoAtacar then botaoAtacar.Text = "⚔️X" end
+
+    -- Atualiza a função global de ataque para este boneco
+    tentarAtacar = function()
+        if atacando or not prontoParaAtacar then return end
+        if not ombroDir or not ombroEsq or not rootPart then return end
+        atacando = true
+        prontoParaAtacar = false
+        if botaoAtacar then botaoAtacar.Text = "Carregando..." end
+
+        -- 1. CARGA
+        trailDir.Enabled = true
+        trailEsq.Enabled = true
+        ventoDir.Rate = 80
+        ventoEsq.Rate = 80
+        somCarga:Play()
+
+        local c0OriDir = ombroDir.C0
+        local c0OriEsq = ombroEsq.C0
+        local c0OriRoot = rootJoint and rootJoint.C0 or nil
+
+        local poseSubirDir = c0OriDir * CFrame.new(-0.5, 0.5, -0.5) * CFrame.Angles(math.rad(-120), math.rad(-30), math.rad(-45))
+        local poseSubirEsq = c0OriEsq * CFrame.new(0.5, 0.5, -0.5) * CFrame.Angles(math.rad(-120), math.rad(30), math.rad(45))
+
+        TweenService:Create(ombroDir, TweenInfo.new(0.25, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {C0 = poseSubirDir}):Play()
+        TweenService:Create(ombroEsq, TweenInfo.new(0.25, Enum.EasingStyle.Sine, Enum.EasingDirection.Out), {C0 = poseSubirEsq}):Play()
+        TweenService:Create(humanoid, TweenInfo.new(0.25), {HipHeight = hipHeightOriginal + 3}):Play()
+        
+        task.wait(0.25)
+
+        -- 2. IMPACTO E DASH
+        somSwoosh:Play()
+        TweenService:Create(humanoid, TweenInfo.new(0.1), {HipHeight = hipHeightOriginal}):Play()
+
+        local poseCortarDir = c0OriDir * CFrame.new(0.5, -0.5, -1) * CFrame.Angles(math.rad(60), math.rad(0), math.rad(90))
+        local poseCortarEsq = c0OriEsq * CFrame.new(-0.5, -0.5, -1) * CFrame.Angles(math.rad(60), math.rad(0), math.rad(-90))
+
+        TweenService:Create(ombroDir, TweenInfo.new(0.1, Enum.EasingStyle.Back, Enum.EasingDirection.In), {C0 = poseCortarDir}):Play()
+        TweenService:Create(ombroEsq, TweenInfo.new(0.1, Enum.EasingStyle.Back, Enum.EasingDirection.In), {C0 = poseCortarEsq}):Play()
+        
+        if c0OriRoot and rootJoint then
+            TweenService:Create(rootJoint, TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {C0 = c0OriRoot * CFrame.Angles(math.rad(20), 0, 0)}):Play()
+        end
+
+        -- Dash Físico (Travado no Eixo Y para não dar bug de chão)
+        local moveDir = rootPart.CFrame.LookVector
+        moveDir = Vector3.new(moveDir.X, 0, moveDir.Z).Unit
+        
+        local bv = Instance.new("BodyVelocity")
+        bv.MaxForce = Vector3.new(1e5, 0, 1e5)
+        bv.Velocity = moveDir * 80
+        bv.Parent = rootPart
+        Debris:AddItem(bv, 0.15)
+
+        -- EFEITOS
+        task.delay(0.05, function()
+            if not character or not character.Parent then return end
+            somImpacto:Play()
+            criarFlashTela()
+            criarCorteXGigante(rootPart.CFrame)
+            criarOndaDeChoque(rootPart.Position - Vector3.new(0, 2.8, 0), corDir)
+            criarOndaDeChoque(rootPart.Position - Vector3.new(0, 2.8, 0), corEsq)
+            
+            local fovOriginal = camera.FieldOfView
+            TweenService:Create(camera, TweenInfo.new(0.05), {FieldOfView = 100}):Play()
+            task.delay(0.1, function()
+                TweenService:Create(camera, TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {FieldOfView = fovOriginal}):Play()
+            end)
+            
+            -- Shake sem travar a câmera
+            task.spawn(function()
+                local tempoShake = 0.3
+                local inicioShake = os.clock()
+                while os.clock() - inicioShake < tempoShake do
+                    local decorrido = os.clock() - inicioShake
+                    local intensidade = (1 - decorrido/tempoShake) * 1.5
+                    camera.CFrame = camera.CFrame * CFrame.Angles(math.rad(math.random(-20,20)*intensidade), math.rad(math.random(-20,20)*intensidade), math.rad(math.random(-5,5)*intensidade))
+                    RunService.RenderStepped:Wait()
+                end
+            end)
+        end)
+
+        task.wait(0.15)
+
+        trailDir.Enabled = false
+        trailEsq.Enabled = false
+        ventoDir.Rate = 0
+        ventoEsq.Rate = 0
+
+        -- 3. RECUPERAÇÃO
+        if c0OriRoot and rootJoint then
+            TweenService:Create(rootJoint, TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {C0 = c0OriRoot}):Play()
+        end
+        TweenService:Create(ombroDir, TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {C0 = c0OriDir}):Play()
+        TweenService:Create(ombroEsq, TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {C0 = c0OriEsq}):Play()
+        
+        task.wait(0.5)
+        atacando = false
+        
+        task.wait(cooldown - 0.5)
+        prontoParaAtacar = true
+        if botaoAtacar then botaoAtacar.Text = "⚔️X" end
+    end
+end
+
+-- ==========================================
+-- LOOP DE RESPAWN
+-- ==========================================
+if player.Character then
+    task.spawn(montarPersonagem, player.Character)
+end
+
+player.CharacterAdded:Connect(function(newChar)
+    task.wait(0.5) -- Pequeno delay para o boneco carregar
+    montarPersonagem(newChar)
 end)
