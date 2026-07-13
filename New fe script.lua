@@ -11,6 +11,8 @@ local humanoid = character:WaitForChild("Humanoid")
 local rootPart = character:WaitForChild("HumanoidRootPart")
 local hipHeightOriginal = humanoid.HipHeight
 
+local botaoAtacar -- Declarado no topo para evitar erro de escopo
+
 -- ==========================================
 -- ESPERAR BONECO CARREGAR
 -- ==========================================
